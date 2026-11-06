@@ -5,18 +5,17 @@ import (
 	"log"
 	"order-flow/internal/api/product_v1"
 	"order-flow/internal/api/user_v1"
+	"order-flow/internal/db"
 	productRepo "order-flow/internal/modules/product/repository"
 	productService "order-flow/internal/modules/product/service"
 	userRepo "order-flow/internal/modules/user/repository"
 	userService "order-flow/internal/modules/user/service"
-
-	"github.com/jackc/pgx/v5/pgxpool"
 )
 
 type App struct {
-	Pool   *pgxpool.Pool
-	Ctx    context.Context
-	Logger *log.Logger
+	Ctx       context.Context
+	Logger    *log.Logger
+	TxManager *db.TxManager
 
 	UserRepo    *userRepo.UserRepository
 	UserService *userService.UserService
@@ -33,7 +32,7 @@ func (a *App) CompositeRoot() {
 }
 
 func (a *App) buildUserHandle() *App {
-	userRepo := userRepo.NewUserRepository(a.Pool)
+	userRepo := userRepo.NewUserRepository(a.TxManager)
 	userService := userService.NewUserService(userRepo)
 	userHandler := user_v1.NewUserHandler(userService)
 
@@ -45,7 +44,7 @@ func (a *App) buildUserHandle() *App {
 }
 
 func (a *App) buildProductHandle() *App {
-	productRepo := productRepo.NewProductRepository(a.Pool)
+	productRepo := productRepo.NewProductRepository(a.TxManager)
 	productService := productService.NewProductService(productRepo)
 	productHandler := product_v1.NewProductHandler(productService)
 

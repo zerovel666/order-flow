@@ -2,21 +2,20 @@ package repository
 
 import (
 	"context"
+	"order-flow/internal/db"
 	"order-flow/internal/modules/user/infrastructure/dto"
-
-	"github.com/jackc/pgx/v5/pgxpool"
 )
 
 type UserRepository struct {
-	pool *pgxpool.Pool
+	*db.TxManager
 }
 
-func NewUserRepository(pool *pgxpool.Pool) *UserRepository {
-	return &UserRepository{pool: pool}
+func NewUserRepository(txManager *db.TxManager) *UserRepository {
+	return &UserRepository{TxManager: txManager}
 }
 
 func (r *UserRepository) Create(ctx context.Context, u dto.User) (dto.User, error) {
-	err := r.pool.QueryRow(
+	err := r.Executor(ctx).QueryRow(
 		ctx,
 		`INSERT INTO users (name, login, password, role, api_key_hash)
 		 VALUES ($1, $2, $3, $4, $5)
@@ -32,7 +31,7 @@ func (r *UserRepository) Create(ctx context.Context, u dto.User) (dto.User, erro
 }
 
 func (r *UserRepository) Verify(ctx context.Context, u dto.User) (bool, error) {
-	result, err := r.pool.Exec(
+	result, err := r.Executor(ctx).Exec(
 		ctx,
 		`UPDATE users
 		 SET api_key_hash = $1,
@@ -53,7 +52,7 @@ func (r *UserRepository) Verify(ctx context.Context, u dto.User) (bool, error) {
 func (r *UserRepository) CheckToken(ctx context.Context, token string) (bool, error) {
 	var exists bool
 
-	err := r.pool.QueryRow(
+	err := r.Executor(ctx).QueryRow(
 		ctx,
 		`SELECT EXISTS (SELECT 1 FROM users WHERE api_key_hash = $1)`,
 		token,
@@ -63,7 +62,7 @@ func (r *UserRepository) CheckToken(ctx context.Context, token string) (bool, er
 }
 
 func (r *UserRepository) GetInfoByToken(ctx context.Context, u dto.User) (dto.User, error) {
-	err := r.pool.QueryRow(
+	err := r.Executor(ctx).QueryRow(
 		ctx,
 		`SELECT id, name, login, role, created_at, updated_at
 		 FROM users WHERE api_key_hash = $1

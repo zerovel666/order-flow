@@ -2,26 +2,22 @@ package repository
 
 import (
 	"context"
+	"order-flow/internal/db"
 	"order-flow/internal/modules/product/infrastructure/dto"
 
 	"github.com/jackc/pgx/v5"
-	"github.com/jackc/pgx/v5/pgxpool"
 )
 
 type ProductRepository struct {
-	pool *pgxpool.Pool
+	*db.TxManager
 }
 
-func NewProductRepository(pool *pgxpool.Pool) *ProductRepository {
-	return &ProductRepository{pool: pool}
-}
-
-func (r *ProductRepository) Pool() *pgxpool.Pool {
-	return r.pool
+func NewProductRepository(txManager *db.TxManager) *ProductRepository {
+	return &ProductRepository{TxManager: txManager}
 }
 
 func (r *ProductRepository) Create(ctx context.Context, data dto.Product) (dto.Product, error) {
-	err := r.pool.QueryRow(ctx, `
+	err := r.Executor(ctx).QueryRow(ctx, `
 		INSERT INTO products (sku, name, price, currency, is_active)
 		VALUES ($1, $2, $3, $4, $5)
 		RETURNING id, created_at, updated_at
@@ -31,7 +27,7 @@ func (r *ProductRepository) Create(ctx context.Context, data dto.Product) (dto.P
 }
 
 func (r *ProductRepository) Update(ctx context.Context, data dto.Product) error {
-	result, err := r.pool.Exec(ctx, `
+	result, err := r.Executor(ctx).Exec(ctx, `
 		UPDATE products SET sku = $2, name = $3, price = $4,
 			currency = $5, is_active = $6, updated_at = now()
 		WHERE id = $1
@@ -46,9 +42,11 @@ func (r *ProductRepository) Update(ctx context.Context, data dto.Product) error 
 }
 
 func (r *ProductRepository) GetAll(ctx context.Context) ([]dto.Product, error) {
-	rows, err := r.pool.Query(ctx, `
+	rows, err := r.Executor(ctx).Query(ctx, `
 		SELECT id, sku, name, price, currency, is_active, created_at, updated_at
-		FROM products ORDER BY id
+		FROM products
+		WHERE is_active = true
+		ORDER BY id
 	`)
 	if err != nil {
 		return nil, err
@@ -66,7 +64,7 @@ func (r *ProductRepository) GetAll(ctx context.Context) ([]dto.Product, error) {
 }
 
 func (r *ProductRepository) GetById(ctx context.Context, id int) (dto.Product, error) {
-	return scanProduct(r.pool.QueryRow(ctx, `
+	return scanProduct(r.Executor(ctx).QueryRow(ctx, `
 		SELECT id, sku, name, price, currency, is_active, created_at, updated_at
 		FROM products WHERE id = $1
 	`, id))
@@ -80,7 +78,7 @@ func scanProduct(row pgx.Row) (dto.Product, error) {
 }
 
 func (r *ProductRepository) CreateInventory(ctx context.Context, data dto.Inventory) (dto.Inventory, error) {
-	err := r.pool.QueryRow(ctx, `
+	err := r.Executor(ctx).QueryRow(ctx, `
 		INSERT INTO inventory (product_id, available_quantity) VALUES ($1, $2)
 		RETURNING updated_at
 	`, data.ID, data.AvailableQuantity).Scan(&data.UpdatedAt)
@@ -88,7 +86,7 @@ func (r *ProductRepository) CreateInventory(ctx context.Context, data dto.Invent
 }
 
 func (r *ProductRepository) UnActive(ctx context.Context, id int) error {
-	result, err := r.pool.Exec(ctx, `
+	result, err := r.Executor(ctx).Exec(ctx, `
 		UPDATE products SET is_active = false, updated_at = now() WHERE id = $1
 	`, id)
 	if err != nil {
@@ -98,4 +96,27 @@ func (r *ProductRepository) UnActive(ctx context.Context, id int) error {
 		return pgx.ErrNoRows
 	}
 	return nil
+}
+
+
+func (r *ProductRepository) GetUnactive(ctx context.Context) ([]dto.Product, error) {
+	rows, err := r.Executor(ctx).Query(ctx, `
+		SELECT id, sku, name, price, currency, is_active, created_at, updated_at
+		FROM products
+		WHERE is_active = false
+		ORDER BY id
+	`)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	products := make([]dto.Product, 0)
+	for rows.Next() {
+		product, err := scanProduct(rows)
+		if err != nil {
+			return nil, err
+		}
+		products = append(products, product)
+	}
+	return products, rows.Err()
 }

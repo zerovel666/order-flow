@@ -14,6 +14,8 @@ type ProductRepository interface {
 	GetById(ctx context.Context, id int) (dto.Product, error)
 	UnActive(ctx context.Context, id int) error
 	CreateInventory(ctx context.Context, data dto.Inventory) (dto.Inventory, error)
+	WithInTx(context.Context, func(context.Context) error) error
+	GetUnactive(context.Context) ([]dto.Product, error)
 }
 
 type ProductService struct {
@@ -75,6 +77,18 @@ func (s *ProductService) UnActive(ctx context.Context, product_id int) response.
 
 func (s *ProductService) GetAll(ctx context.Context) response.Response {
 	products, err := s.repo.GetAll(ctx)
+	if err != nil {
+		return response.PgErrResponse(type_error.PgErr(err), err)
+	}
+	return response.SuccessAPIResponse(
+		"PRODUCTS_LIST",
+		[]response.Message{},
+		products,
+	)
+}
+
+func (s *ProductService) GetUnActive(ctx context.Context) response.Response {
+	products, err := s.repo.GetUnactive(ctx)
 	if err != nil {
 		return response.PgErrResponse(type_error.PgErr(err), err)
 	}

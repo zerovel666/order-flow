@@ -9,6 +9,7 @@ import (
 	"order-flow/internal/api"
 	"order-flow/internal/app"
 	"order-flow/internal/config"
+	"order-flow/internal/db"
 	"order-flow/migration"
 
 	"github.com/jackc/pgx/v5/stdlib"
@@ -55,9 +56,9 @@ func run() error {
 	}
 
 	application := app.App{
-		Pool:   pool,
-		Ctx:    ctx,
-		Logger: log.Default(),
+		Ctx:       ctx,
+		Logger:    log.Default(),
+		TxManager: db.NewTxManager(pool),
 	}
 
 	// Подключение апишек и регистрация зависимостей
