@@ -22,6 +22,7 @@ func HandleRequest(a *app.App) error {
 	PolicyMiddleware := middleware.PolicyMiddleware()
 	a.UserHandler.Register(mux, AuthMiddleware)
 	a.ProductHandler.Register(mux, AuthMiddleware, PolicyMiddleware)
+	a.OrderHandler.Register(mux, AuthMiddleware, PolicyMiddleware)
 
 	mux.HandleFunc("GET /health-check", HealthCheck)
 

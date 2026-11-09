@@ -14,6 +14,7 @@ type ProductService interface {
 	Create(ctx context.Context, dto productDTO.CreateProductRequestDTO) response.Response
 	UnActive(ctx context.Context, product_id int) response.Response
 	GetAll(ctx context.Context) response.Response
+	GetUnActive(ctx context.Context) response.Response
 }
 
 type ProductHandler struct {
@@ -28,6 +29,7 @@ func (h *ProductHandler) Register(mux *http.ServeMux, AuthMiddleware func(http.H
 	mux.Handle("POST /product", AuthMiddleware(PolicyMiddleware(http.HandlerFunc(h.Create), userDTO.SellerRole)))
 	mux.Handle("DELETE /product/{id}", AuthMiddleware(PolicyMiddleware(http.HandlerFunc(h.UnActive), userDTO.SellerRole)))
 	mux.Handle("GET /product", AuthMiddleware(http.HandlerFunc(h.GetAll)))
+	mux.Handle("GET /product/unactive", AuthMiddleware(PolicyMiddleware(http.HandlerFunc(h.GetUnActive), userDTO.SellerRole)))
 }
 
 // Create godoc
@@ -88,5 +90,19 @@ func (h *ProductHandler) UnActive(w http.ResponseWriter, r *http.Request) {
 // @Router /product [get]
 func (h *ProductHandler) GetAll(w http.ResponseWriter, r *http.Request) {
 	resp := h.service.GetAll(r.Context())
+	response.WriteJSON(w, 200, resp)
+}
+
+// GetAll godoc
+// @Summary Список архивированных товаров
+// @Description Возвращает все неактивные товары, в порядке ID. Доступно авторизованным пользователям. Ошибки сервиса возвращаются с HTTP 200 и status=false.
+// @Tags Product
+// @Produce json
+// @Security BearerAuth
+// @Success 200 {object} response.Response{data=[]dto.Product} "Список товаров; при ошибке status=false"
+// @Failure 401 {object} response.Response "Необходима авторизация"
+// @Router /product/unactive [get]
+func (h *ProductHandler) GetUnActive(w http.ResponseWriter, r *http.Request) {
+	resp := h.service.GetUnActive(r.Context())
 	response.WriteJSON(w, 200, resp)
 }

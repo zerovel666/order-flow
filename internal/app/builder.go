@@ -3,9 +3,12 @@ package app
 import (
 	"context"
 	"log"
+	"order-flow/internal/api/order_v1"
 	"order-flow/internal/api/product_v1"
 	"order-flow/internal/api/user_v1"
 	"order-flow/internal/db"
+	orderRepo "order-flow/internal/modules/order/repository"
+	orderService "order-flow/internal/modules/order/service"
 	productRepo "order-flow/internal/modules/product/repository"
 	productService "order-flow/internal/modules/product/service"
 	userRepo "order-flow/internal/modules/user/repository"
@@ -24,11 +27,16 @@ type App struct {
 	ProductRepo    *productRepo.ProductRepository
 	ProductService *productService.ProductService
 	ProductHandler *product_v1.ProductHandler
+
+	OrderRepo    *orderRepo.OrderRepository
+	OrderService *orderService.OrderService
+	OrderHandler *order_v1.OrderHandler
 }
 
 func (a *App) CompositeRoot() {
 	a.buildUserHandle()
 	a.buildProductHandle()
+	a.buildOrderHandle()
 }
 
 func (a *App) buildUserHandle() *App {
@@ -51,6 +59,18 @@ func (a *App) buildProductHandle() *App {
 	a.ProductRepo = productRepo
 	a.ProductService = productService
 	a.ProductHandler = productHandler
+
+	return a
+}
+
+func (a *App) buildOrderHandle() *App {
+	orderRepo := orderRepo.NewOrderRepository(a.TxManager)
+	orderService := orderService.NewOrderService(orderRepo, a.ProductRepo)
+	orderHandler := order_v1.NewOrderHandler(orderService)
+
+	a.OrderRepo = orderRepo
+	a.OrderService = orderService
+	a.OrderHandler = orderHandler
 
 	return a
 }

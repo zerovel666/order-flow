@@ -16,6 +16,31 @@ func NewProductRepository(txManager *db.TxManager) *ProductRepository {
 	return &ProductRepository{TxManager: txManager}
 }
 
+func scanProduct(row pgx.Row) (dto.Product, error) {
+	var product dto.Product
+	err := row.Scan(&product.ID, &product.Sku, &product.Name, &product.Price,
+		&product.Currency, &product.IsActive, &product.CreatedAt, &product.UpdatedAt)
+	return product, err
+}
+
+func scanProductWithInventory(row pgx.Row) (dto.ProductWithInventory, error) {
+	var product dto.ProductWithInventory
+	err := row.Scan(
+		&product.ID,
+		&product.Sku,
+		&product.Name,
+		&product.Price,
+		&product.Currency,
+		&product.IsActive,
+		&product.CreatedAt,
+		&product.UpdatedAt,
+		&product.Inventory.ID,
+		&product.Inventory.AvailableQuantity,
+		&product.Inventory.UpdatedAt,
+	)
+	return product, err
+}
+
 func (r *ProductRepository) Create(ctx context.Context, data dto.Product) (dto.Product, error) {
 	err := r.Executor(ctx).QueryRow(ctx, `
 		INSERT INTO products (sku, name, price, currency, is_active)
@@ -41,20 +66,21 @@ func (r *ProductRepository) Update(ctx context.Context, data dto.Product) error 
 	return nil
 }
 
-func (r *ProductRepository) GetAll(ctx context.Context) ([]dto.Product, error) {
+func (r *ProductRepository) GetAll(ctx context.Context) ([]dto.ProductWithInventory, error) {
 	rows, err := r.Executor(ctx).Query(ctx, `
-		SELECT id, sku, name, price, currency, is_active, created_at, updated_at
-		FROM products
+		SELECT p.id, p.sku, p.name, p.price, p.currency, p.is_active, p.created_at, p.updated_at, i.product_id, i.available_quantity, i.updated_at
+		FROM products p
+		JOIN inventory i ON i.product_id = p.id
 		WHERE is_active = true
-		ORDER BY id
+		ORDER BY p.id
 	`)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
-	products := make([]dto.Product, 0)
+	products := make([]dto.ProductWithInventory, 0)
 	for rows.Next() {
-		product, err := scanProduct(rows)
+		product, err := scanProductWithInventory(rows)
 		if err != nil {
 			return nil, err
 		}
@@ -63,18 +89,14 @@ func (r *ProductRepository) GetAll(ctx context.Context) ([]dto.Product, error) {
 	return products, rows.Err()
 }
 
-func (r *ProductRepository) GetById(ctx context.Context, id int) (dto.Product, error) {
-	return scanProduct(r.Executor(ctx).QueryRow(ctx, `
-		SELECT id, sku, name, price, currency, is_active, created_at, updated_at
-		FROM products WHERE id = $1
+func (r *ProductRepository) GetById(ctx context.Context, id int) (dto.ProductWithInventory, error) {
+	return scanProductWithInventory(r.Executor(ctx).QueryRow(ctx, `
+		SELECT p.id, p.sku, p.name, p.price, p.currency, p.is_active, p.created_at, p.updated_at,
+			i.product_id, i.available_quantity, i.updated_at
+		FROM products p
+		JOIN inventory i ON i.product_id = p.id
+		WHERE p.id = $1
 	`, id))
-}
-
-func scanProduct(row pgx.Row) (dto.Product, error) {
-	var product dto.Product
-	err := row.Scan(&product.ID, &product.Sku, &product.Name, &product.Price,
-		&product.Currency, &product.IsActive, &product.CreatedAt, &product.UpdatedAt)
-	return product, err
 }
 
 func (r *ProductRepository) CreateInventory(ctx context.Context, data dto.Inventory) (dto.Inventory, error) {
@@ -97,7 +119,6 @@ func (r *ProductRepository) UnActive(ctx context.Context, id int) error {
 	}
 	return nil
 }
-
 
 func (r *ProductRepository) GetUnactive(ctx context.Context) ([]dto.Product, error) {
 	rows, err := r.Executor(ctx).Query(ctx, `

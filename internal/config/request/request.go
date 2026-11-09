@@ -30,8 +30,9 @@ func Parse[T any](r *http.Request) (T, error) {
 func parseApplicationJson[T any](r *http.Request) (T, error) {
 	var result T
 
-	if reflect.TypeOf(&result).Elem().Kind() != reflect.Struct {
-		return result, errors.New("T должен быть структурой")
+	t := reflect.TypeOf(&result).Elem()
+	if t.Kind() != reflect.Struct && (t.Kind() != reflect.Slice || t.Elem().Kind() != reflect.Struct) {
+		return result, errors.New("T должен быть структурой или срезом структур")
 	}
 
 	if err := json.NewDecoder(r.Body).Decode(&result); err != nil {
@@ -47,6 +48,14 @@ func parseApplicationJson[T any](r *http.Request) (T, error) {
 
 func validateRequired[T any](value T) error {
 	v := reflect.ValueOf(value)
+	if v.Kind() == reflect.Slice {
+		for i := 0; i < v.Len(); i++ {
+			if err := validateRequired(v.Index(i).Interface()); err != nil {
+				return fmt.Errorf("Элемент [%d]: %w", i, err)
+			}
+		}
+		return nil
+	}
 	t := v.Type()
 	var missing []string
 

@@ -18,3 +18,8 @@ type Inventory struct {
 	AvailableQuantity int       `json:"available_quantity"`
 	UpdatedAt         time.Time `json:"updated_at"`
 }
+
+type ProductWithInventory struct {
+	Product
+	Inventory Inventory `json:"inventory"`
+}

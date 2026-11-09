@@ -10,8 +10,7 @@ import (
 type ProductRepository interface {
 	Create(ctx context.Context, data dto.Product) (dto.Product, error)
 	Update(ctx context.Context, data dto.Product) error
-	GetAll(ctx context.Context) ([]dto.Product, error)
-	GetById(ctx context.Context, id int) (dto.Product, error)
+	GetAll(ctx context.Context) ([]dto.ProductWithInventory, error)
 	UnActive(ctx context.Context, id int) error
 	CreateInventory(ctx context.Context, data dto.Inventory) (dto.Inventory, error)
 	WithInTx(context.Context, func(context.Context) error) error
@@ -35,17 +34,21 @@ func (s *ProductService) Create(ctx context.Context, data dto.CreateProductReque
 		IsActive: true,
 	}
 
-	product, err := s.repo.Create(ctx, product)
-	if err != nil {
-		typeErr := type_error.PgErr(err)
-		return response.PgErrResponse(typeErr, err)
-	}
+	var inventory dto.Inventory
+	err := s.repo.WithInTx(ctx, func(txCtx context.Context) error {
+		var err error
+		product, err = s.repo.Create(txCtx, product)
+		if err != nil {
+			return err
+		}
 
-	inventory := dto.Inventory{
-		ID:                product.ID,
-		AvailableQuantity: data.AvailableQuantity,
-	}
-	inventory, err = s.repo.CreateInventory(ctx, inventory)
+		inventory, err = s.repo.CreateInventory(txCtx, dto.Inventory{
+			ID:                product.ID,
+			AvailableQuantity: data.AvailableQuantity,
+		})
+		return err
+	})
+
 	if err != nil {
 		typeErr := type_error.PgErr(err)
 		return response.PgErrResponse(typeErr, err)

@@ -1,5 +1,17 @@
 basePath: /
 definitions:
+  dto.CreateOrderRequestDTO:
+    properties:
+      product_id:
+        type: integer
+      quantity:
+        maximum: 1000
+        minimum: 1
+        type: integer
+    required:
+    - product_id
+    - quantity
+    type: object
   dto.CreateProductRequestDTO:
     properties:
       available_quantity:
@@ -79,6 +91,69 @@ definitions:
     - login
     - password
     type: object
+  dto.Order:
+    properties:
+      createdAt:
+        type: string
+      currency:
+        $ref: '#/definitions/dto.Currency'
+      id:
+        type: string
+      rejectionReason:
+        type: string
+      status:
+        $ref: '#/definitions/dto.OrderStatus'
+      totalAmount:
+        type: integer
+      updatedAt:
+        type: string
+      userID:
+        type: integer
+    type: object
+  dto.OrderItem:
+    properties:
+      orderId:
+        type: string
+      productId:
+        type: integer
+      quantity:
+        type: integer
+      unitPrice:
+        type: integer
+    type: object
+  dto.OrderStatus:
+    enum:
+    - rejected
+    - confirmed
+    - pending
+    type: string
+    x-enum-varnames:
+    - REJECTED
+    - CONFIRMED
+    - PENDING
+  dto.OrderWithItems:
+    properties:
+      createdAt:
+        type: string
+      currency:
+        $ref: '#/definitions/dto.Currency'
+      id:
+        type: string
+      items:
+        items:
+          $ref: '#/definitions/dto.OrderItem'
+        type: array
+      rejectionReason:
+        type: string
+      status:
+        $ref: '#/definitions/dto.OrderStatus'
+      totalAmount:
+        type: integer
+      updatedAt:
+        type: string
+      userID:
+        type: integer
+    type: object
   dto.Product:
     properties:
       created_at:
@@ -146,6 +221,171 @@ paths:
       summary: Проверка состояния сервиса
       tags:
       - health
+  /order:
+    post:
+      consumes:
+      - application/json
+      description: Создаёт заказ со статусом PENDING и его позиции. Доступно CLIENT
+        и ADMIN. Цена позиции берётся из товара. Ошибки сервиса возвращаются с HTTP
+        200 и status=false.
+      parameters:
+      - description: 'Позиции заказа: ID товара и количество'
+        in: body
+        name: request
+        required: true
+        schema:
+          items:
+            $ref: '#/definitions/dto.CreateOrderRequestDTO'
+          type: array
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: Заказ с позициями; при ошибке status=false
+          schema:
+            allOf:
+            - $ref: '#/definitions/response.Response'
+            - properties:
+                data:
+                  $ref: '#/definitions/dto.OrderWithItems'
+              type: object
+        "400":
+          description: Некорректное тело запроса
+          schema:
+            $ref: '#/definitions/response.Response'
+        "401":
+          description: Необходима авторизация
+          schema:
+            $ref: '#/definitions/response.Response'
+        "422":
+          description: Недостаточно прав
+          schema:
+            $ref: '#/definitions/response.Response'
+      security:
+      - BearerAuth: []
+      summary: Создание заказа
+      tags:
+      - Order
+  /order/{order_uuid}/detail:
+    get:
+      description: Возвращает позиции заказа. Доступно владельцу заказа, SELLER и
+        ADMIN. Ошибки сервиса возвращаются с HTTP 200 и status=false.
+      parameters:
+      - description: UUID заказа
+        format: uuid
+        in: path
+        name: order_uuid
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: Позиции заказа; при ошибке status=false
+          schema:
+            allOf:
+            - $ref: '#/definitions/response.Response'
+            - properties:
+                data:
+                  items:
+                    $ref: '#/definitions/dto.OrderItem'
+                  type: array
+              type: object
+        "401":
+          description: Необходима авторизация
+          schema:
+            $ref: '#/definitions/response.Response'
+      security:
+      - BearerAuth: []
+      summary: Позиции заказа
+      tags:
+      - Order
+  /order/{order_uuid}/rejected:
+    delete:
+      description: Устанавливает статус rejected. Доступно владельцу заказа, SELLER
+        и ADMIN. Ошибки сервиса, включая отказ в доступе, возвращаются с HTTP 200
+        и status=false.
+      parameters:
+      - description: UUID заказа
+        format: uuid
+        in: path
+        name: order_uuid
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: Результат отмены заказа; при ошибке status=false
+          schema:
+            $ref: '#/definitions/response.Response'
+        "401":
+          description: Необходима авторизация
+          schema:
+            $ref: '#/definitions/response.Response'
+      security:
+      - BearerAuth: []
+      summary: Отмена заказа
+      tags:
+      - Order
+  /order/history:
+    get:
+      description: Возвращает заказы текущего пользователя. Ошибки сервиса возвращаются
+        с HTTP 200 и status=false.
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: История заказов; при ошибке status=false
+          schema:
+            allOf:
+            - $ref: '#/definitions/response.Response'
+            - properties:
+                data:
+                  items:
+                    $ref: '#/definitions/dto.Order'
+                  type: array
+              type: object
+        "401":
+          description: Необходима авторизация
+          schema:
+            $ref: '#/definitions/response.Response'
+      security:
+      - BearerAuth: []
+      summary: История заказов
+      tags:
+      - Order
+  /order/pending:
+    get:
+      description: Возвращает заказы со статусом PENDING в порядке даты создания.
+        Доступно SELLER и ADMIN. Ошибки сервиса возвращаются с HTTP 200 и status=false.
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: Заказы к выполнению; при ошибке status=false
+          schema:
+            allOf:
+            - $ref: '#/definitions/response.Response'
+            - properties:
+                data:
+                  items:
+                    $ref: '#/definitions/dto.Order'
+                  type: array
+              type: object
+        "401":
+          description: Необходима авторизация
+          schema:
+            $ref: '#/definitions/response.Response'
+        "422":
+          description: Недостаточно прав
+          schema:
+            $ref: '#/definitions/response.Response'
+      security:
+      - BearerAuth: []
+      summary: Заказы к выполнению
+      tags:
+      - Order
   /product:
     get:
       description: Возвращает все товары, включая неактивные, в порядке ID. Доступно
@@ -248,6 +488,33 @@ paths:
       security:
       - BearerAuth: []
       summary: Деактивация товара
+      tags:
+      - Product
+  /product/unactive:
+    get:
+      description: Возвращает все неактивные товары, в порядке ID. Доступно авторизованным
+        пользователям. Ошибки сервиса возвращаются с HTTP 200 и status=false.
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: Список товаров; при ошибке status=false
+          schema:
+            allOf:
+            - $ref: '#/definitions/response.Response'
+            - properties:
+                data:
+                  items:
+                    $ref: '#/definitions/dto.Product'
+                  type: array
+              type: object
+        "401":
+          description: Необходима авторизация
+          schema:
+            $ref: '#/definitions/response.Response'
+      security:
+      - BearerAuth: []
+      summary: Список архивированных товаров
       tags:
       - Product
   /user/info:

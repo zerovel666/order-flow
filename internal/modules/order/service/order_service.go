@@ -1,0 +1,208 @@
+package service
+
+import (
+	"context"
+	"errors"
+	"net/http"
+	"order-flow/internal/config/request"
+	"order-flow/internal/config/response"
+	"order-flow/internal/config/type_error"
+	orderDTO "order-flow/internal/modules/order/infrastructure/dto"
+	productDTO "order-flow/internal/modules/product/infrastructure/dto"
+	userDTO "order-flow/internal/modules/user/infrastructure/dto"
+	"slices"
+)
+
+type OrderRepository interface {
+	GetHistory(context.Context, int) ([]orderDTO.Order, error)
+	CreateOrder(context.Context, orderDTO.Order) (orderDTO.Order, error)
+	CreateOrderItem(context.Context, orderDTO.OrderItem) (orderDTO.OrderItem, error)
+	UpdateOrder(context.Context, orderDTO.Order) error
+	GetListToFulfill(context.Context) ([]orderDTO.Order, error)
+	WithInTx(context.Context, func(context.Context) error) error
+	GetOrderItems(context.Context, string) ([]orderDTO.OrderItem, error)
+	GetById(context.Context, string) *orderDTO.Order
+}
+
+type ProductRepository interface {
+	GetById(context.Context, int) (productDTO.ProductWithInventory, error)
+}
+
+type OrderService struct {
+	orderRepo   OrderRepository
+	productRepo ProductRepository
+}
+
+func NewOrderService(orderRepo OrderRepository, productRepo ProductRepository) *OrderService {
+	return &OrderService{orderRepo: orderRepo, productRepo: productRepo}
+}
+
+func (s *OrderService) GetHistory(ctx context.Context, r *http.Request) response.Response {
+	u, _ := request.User(r)
+	orders, err := s.orderRepo.GetHistory(ctx, u.ID)
+	if err != nil {
+		return response.PgErrResponse(type_error.PgErr(err), err)
+	}
+
+	return response.SuccessAPIResponse(
+		"GET_HISTORY",
+		[]response.Message{
+			{Lang: "RU", Message: "История заказов успешно получена"},
+			{Lang: "EN", Message: "History orders received successfully"},
+		},
+		orders,
+	)
+}
+
+func (s *OrderService) CreateOrder(ctx context.Context, r *http.Request, data []orderDTO.CreateOrderRequestDTO) response.Response {
+	user, _ := request.User(r)
+
+	var resultOrder orderDTO.OrderWithItems
+	err := s.orderRepo.WithInTx(ctx, func(ctx context.Context) error {
+		order := orderDTO.Order{
+			UserID:      user.ID,
+			Status:      orderDTO.PENDING,
+			TotalAmount: 0,
+			Currency:    productDTO.KZTCurrency,
+		}
+		order, err := s.orderRepo.CreateOrder(ctx, order)
+		if err != nil {
+			return err
+		}
+
+		var orderItems []orderDTO.OrderItem
+		for _, item := range data {
+			product, err := s.productRepo.GetById(ctx, item.ProductID)
+			if err != nil {
+				return err
+			}
+			if product.Inventory.AvailableQuantity < item.Quantity {
+				return errors.New("В магазине нету столько вещей") //TODO ADD APP ERROR LIBRARY
+			}
+			orderItem := orderDTO.OrderItem{
+				OrderId:   order.ID,
+				ProductId: product.ID,
+				Quantity:  item.Quantity,
+				UnitPrice: product.Price,
+			}
+
+			orderItem, err = s.orderRepo.CreateOrderItem(ctx, orderItem)
+			if err != nil {
+				return err
+			}
+			orderItems = append(orderItems, orderItem)
+			order.TotalAmount = item.Quantity * product.Price
+		}
+
+		s.orderRepo.UpdateOrder(ctx, order)
+		resultOrder.Order = order
+		resultOrder.Items = orderItems
+		return nil
+	})
+	if err != nil {
+		return response.PgErrResponse(type_error.PgErr(err), err)
+	}
+
+	return response.SuccessAPIResponse(
+		"ORDER_CREATED",
+		[]response.Message{
+			{Lang: "RU", Message: "Заказ успешно создан"},
+			{Lang: "RU", Message: "Order is successfully created"},
+		},
+		resultOrder,
+	)
+}
+
+func (s *OrderService) RejectionOrder(ctx context.Context, r *http.Request, order_uuid string) response.Response {
+	order := *s.orderRepo.GetById(ctx, order_uuid)
+
+	u, _ := request.User(r)
+	if !(order.UserID == u.ID || u.Role == userDTO.AdminRole || u.Role == userDTO.SellerRole) {
+		return response.ErrorResponse(
+			"PERMISSION_DENIED",
+			[]response.Message{
+				{Lang: "RU", Message: "Доступ запрещен"},
+				{Lang: "EN", Message: "Permission denied"},
+			},
+			nil,
+			nil,
+		)
+	}
+
+	order.ID = order_uuid
+	order.Status = orderDTO.REJECTED
+
+	if err := s.orderRepo.UpdateOrder(ctx, order); err != nil {
+		return response.PgErrResponse(type_error.PgErr(err), err)
+	}
+
+	return response.SuccessAPIResponse(
+		"ORDER_REJECTED",
+		[]response.Message{
+			{Lang: "RU", Message: "Заказ успешно отменен"},
+			{Lang: "EN", Message: "Order is successfully rejected"},
+		},
+		nil,
+	)
+}
+
+func (s *OrderService) GetListToFulfill(ctx context.Context) response.Response {
+	orders, err := s.orderRepo.GetListToFulfill(ctx)
+	if err != nil {
+		return response.PgErrResponse(type_error.PgErr(err), err)
+	}
+
+	return response.SuccessAPIResponse(
+		"ORDER_RECIVED",
+		[]response.Message{
+			{Lang: "RU", Message: "Заказы успешно получены"},
+			{Lang: "EN", Message: "Orders are successfully recived"},
+		},
+		orders,
+	)
+}
+
+func (s *OrderService) GetOrderItems(ctx context.Context, r *http.Request, order_uuid string) response.Response {
+	order := s.orderRepo.GetById(ctx, order_uuid)
+	if order == nil {
+		return response.ErrorResponse(
+			"ORDER_ITEMS_NOT_EXISTS",
+			[]response.Message{
+				{Lang: "RU", Message: "Заказ не найден"},
+				{Lang: "EN", Message: "Order is not exists"},
+			},
+			nil,
+			nil,
+		)
+	}
+
+	u, _ := request.User(r)
+	allowed := append([]userDTO.Role{}, userDTO.AdminRole, userDTO.SellerRole)
+	if !slices.Contains(allowed, u.Role) {
+		if u.ID != order.UserID {
+			return response.ErrorResponse(
+				"ORDER_ITEMS_NOT_EXISTS",
+				[]response.Message{
+					{Lang: "RU", Message: "Заказ не найден"},
+					{Lang: "EN", Message: "Order is not exists"},
+				},
+				nil,
+				nil,
+			)
+		}
+	}
+
+	order_items, err := s.orderRepo.GetOrderItems(ctx, order_uuid)
+	if err != nil {
+		return response.PgErrResponse(type_error.PgErr(err), err)
+	}
+
+	return response.SuccessAPIResponse(
+		"ORDER_ITEMS_RECIVED",
+		[]response.Message{
+			{Lang: "RU", Message: "Заказы успешно получены"},
+			{Lang: "EN", Message: "Orders are successfully recived"},
+		},
+		order_items,
+	)
+}

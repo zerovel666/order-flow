@@ -10,7 +10,7 @@ type CreateUserRequestDTO struct {
 }
 
 type CreateUserResponseDTO struct {
-	ID        uint64    `json:"id"`
+	ID        int    `json:"id"`
 	Login     string    `json:"login"`
 	Name      string    `json:"name"`
 	Role      Role      `json:"role"`

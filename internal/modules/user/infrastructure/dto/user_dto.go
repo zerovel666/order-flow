@@ -17,7 +17,7 @@ const (
 )
 
 type User struct {
-	ID         uint64
+	ID         int
 	Name       string
 	Login      string
 	Password   string
