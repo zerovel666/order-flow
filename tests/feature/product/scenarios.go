@@ -1,16 +1,20 @@
 package product
 
 import (
+	"encoding/json"
 	"net/http"
+	"order-flow/internal/config/response"
 	"order-flow/tests/testkit"
 	"testing"
+
+	"github.com/stretchr/testify/require"
 )
 
 var kit *testkit.Kit
 
 func Run(t *testing.T, testkit *testkit.Kit) {
 	kit = testkit
-	t.Run("CREATE PRODUCT", productAll)
+	t.Run("ALL PRODUCT", productAll)
 }
 
 func productAll(t *testing.T) {
@@ -29,11 +33,10 @@ func productAll(t *testing.T) {
 	req.Header.Set("Accept", "application/json")
 
 	resp, err := http.DefaultClient.Do(req)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer resp.Body.Close()
-	if resp.StatusCode != http.StatusOK {
-		t.Fatalf("unexpected status: %d", resp.StatusCode)
-	}
+	require.Equal(t, http.StatusOK, resp.StatusCode)
+
+	var body response.Response
+
+	require.NoError(t, json.NewDecoder(resp.Body).Decode(&body))
+	require.Equal(t, "PRODUCTS_LIST", body.Code)
 }
