@@ -58,6 +58,7 @@ func (s *OrderService) CreateOrder(ctx context.Context, r *http.Request, data []
 	user, _ := request.User(r)
 
 	var resultOrder orderDTO.OrderWithItems
+	var ErrInsufficientStock = errors.New("недостаточно товара")
 	err := s.orderRepo.WithInTx(ctx, func(ctx context.Context) error {
 		order := orderDTO.Order{
 			UserID:      user.ID,
@@ -77,7 +78,7 @@ func (s *OrderService) CreateOrder(ctx context.Context, r *http.Request, data []
 				return err
 			}
 			if product.Inventory.AvailableQuantity < item.Quantity {
-				return errors.New("В магазине нету столько вещей") //TODO ADD APP ERROR LIBRARY
+				return ErrInsufficientStock
 			}
 			orderItem := orderDTO.OrderItem{
 				OrderId:   order.ID,
@@ -99,6 +100,19 @@ func (s *OrderService) CreateOrder(ctx context.Context, r *http.Request, data []
 		resultOrder.Items = orderItems
 		return nil
 	})
+
+	if errors.Is(err, ErrInsufficientStock) {
+		return response.ErrorResponse(
+			"INSUFFICIENT_STOCK",
+			[]response.Message{
+				{Lang: "RU", Message: "В магазине недостаточно товара"},
+				{Lang: "EN", Message: "Insufficient stock"},
+			},
+			nil,
+			nil,
+		)
+	}
+
 	if err != nil {
 		return response.PgErrResponse(type_error.PgErr(err), err)
 	}
