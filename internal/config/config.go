@@ -16,6 +16,7 @@ type Config struct {
 	DbUser     string `env:"DB_USER,required"`
 	DbPassword string `env:"DB_PASSWORD,required"`
 	DbName     string `env:"DB_NAME,required"`
+	TestAppURL string `env:"DB_NAME,required"`
 }
 
 var (
@@ -96,6 +97,9 @@ func bind(key, value string, c *Config) error {
 
 	case "DB_NAME":
 		c.DbName = value
+
+	case "TEST_APP_URL":
+		c.TestAppURL = value
 	}
 
 	return nil
