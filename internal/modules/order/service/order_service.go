@@ -26,6 +26,7 @@ type OrderRepository interface {
 
 type ProductRepository interface {
 	GetById(context.Context, int) (productDTO.ProductWithInventory, error)
+	Update(context.Context, productDTO.Product) error
 }
 
 type OrderService struct {
@@ -93,6 +94,8 @@ func (s *OrderService) CreateOrder(ctx context.Context, r *http.Request, data []
 			}
 			orderItems = append(orderItems, orderItem)
 			order.TotalAmount = item.Quantity * product.Price
+			product.Inventory.AvailableQuantity -= item.Quantity
+			s.productRepo.Update(ctx, product.Product)
 		}
 
 		s.orderRepo.UpdateOrder(ctx, order)
