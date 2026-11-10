@@ -10,14 +10,11 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-var kit *testkit.Kit
-
-func Run(t *testing.T, testkit *testkit.Kit) {
-	kit = testkit
-	t.Run("ALL PRODUCT", productAll)
+func Run(t *testing.T, kit *testkit.Kit) {
+	t.Run("PRODUCT ALL SUCCESS", func(t *testing.T) { productAllSuccess(t, kit) })
 }
 
-func productAll(t *testing.T) {
+func productAllSuccess(t *testing.T, kit *testkit.Kit) {
 	kit.Factory.CreateProduct(t, t.Context())
 	req, err := http.NewRequestWithContext(
 		t.Context(),
@@ -32,7 +29,9 @@ func productAll(t *testing.T) {
 	req.Header.Set("Authorization", "Bearer "+kit.ClientUser.APIKeyHash)
 	req.Header.Set("Accept", "application/json")
 
-	resp, err := http.DefaultClient.Do(req)
+	resp, err := kit.Client.Do(req)
+	require.NoError(t, err)
+	defer resp.Body.Close()
 	require.Equal(t, http.StatusOK, resp.StatusCode)
 
 	var body response.Response

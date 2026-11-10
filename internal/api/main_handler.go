@@ -12,6 +12,10 @@ import (
 )
 
 func HandleRequest(a *app.App) error {
+	return http.ListenAndServe(fmt.Sprintf(":%d", config.Env.Port), NewRouter(a))
+}
+
+func NewRouter(a *app.App) http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /swagger/", httpSwagger.Handler(
 		httpSwagger.URL("/swagger/doc.json"),
@@ -26,8 +30,5 @@ func HandleRequest(a *app.App) error {
 
 	mux.HandleFunc("GET /health-check", HealthCheck)
 
-	return http.ListenAndServe(
-		fmt.Sprintf(":%d", config.Env.Port),
-		mux,
-	)
+	return mux
 }

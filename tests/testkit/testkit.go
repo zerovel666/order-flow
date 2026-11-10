@@ -2,14 +2,20 @@ package testkit
 
 import (
 	"context"
-	"crypto/rand"
-	"order-flow/internal/config"
+	"log"
+	"net/http"
+	"net/http/httptest"
+	"order-flow/internal/api"
+	"order-flow/internal/app"
+	"order-flow/internal/db"
 	userdto "order-flow/internal/modules/user/infrastructure/dto"
+	"order-flow/migration"
 	"order-flow/tests/factory"
 	"testing"
 	"time"
 
 	"github.com/jackc/pgx/v5/pgxpool"
+	"github.com/jackc/pgx/v5/stdlib"
 )
 
 type Kit struct {
@@ -19,18 +25,18 @@ type Kit struct {
 	SellerUser *userdto.User
 	AdminUser  *userdto.User
 	BaseURL    string
+	Client     *http.Client
 }
 
-// const dsn string = "postgres://postgres:postgres@db:5432/order-flow?sslmode=disable"
-const dsn string = "postgres://postgres:postgres@localhost:5433/order-flow?sslmode=disable"
+const defaultDSN string = "postgres://postgres:postgres@localhost:5434/order-flow-test?sslmode=disable"
 
 func NewTestKit(t *testing.T) *Kit {
 	t.Helper()
 
-	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
+	ctx, cancel := context.WithTimeout(t.Context(), 30*time.Second)
 	defer cancel()
 
-	pool, err := pgxpool.New(ctx, dsn)
+	pool, err := pgxpool.New(ctx, defaultDSN)
 	if err != nil {
 		t.Fatalf("create test pool: %v", err)
 	}
@@ -40,53 +46,37 @@ func NewTestKit(t *testing.T) *Kit {
 		t.Fatalf("connect to test database: %v", err)
 	}
 
+	sqlDB := stdlib.OpenDBFromPool(pool)
+	t.Cleanup(func() { _ = sqlDB.Close() })
+	if err := migration.RunMigrations(ctx, sqlDB); err != nil {
+		t.Fatalf("migrate test database: %v", err)
+	}
+
+	application := &app.App{
+		Ctx:       t.Context(),
+		Logger:    log.Default(),
+		TxManager: db.NewTxManager(pool),
+	}
+	server := httptest.NewServer(api.NewRouter(application))
+	t.Cleanup(server.Close)
+	client := server.Client()
+	client.Timeout = 10 * time.Second
+
+	factory := factory.New(pool)
+
 	return &Kit{
-		Factory:    factory.New(pool),
-		Pool:       pool,
-		AdminUser:  createUser(t, ctx, pool, userdto.AdminRole),
-		SellerUser: createUser(t, ctx, pool, userdto.SellerRole),
-		ClientUser: createUser(t, ctx, pool, userdto.ClientRole),
-		BaseURL:    config.Env.TestAppURL,
+		Factory: factory,
+		Pool:    pool,
+		AdminUser: factory.CreateUser(t, ctx, func(u *userdto.User) {
+			u.Role = userdto.AdminRole
+		}),
+		SellerUser: factory.CreateUser(t, ctx, func(u *userdto.User) {
+			u.Role = userdto.SellerRole
+		}),
+		ClientUser: factory.CreateUser(t, ctx, func(u *userdto.User) {
+			u.Role = userdto.ClientRole
+		}),
+		BaseURL: server.URL,
+		Client:  client,
 	}
-}
-
-func createUser(
-	t *testing.T,
-	ctx context.Context,
-	pool *pgxpool.Pool,
-	role userdto.Role,
-) *userdto.User {
-	t.Helper()
-
-	password := rand.Text()
-	apiKeyHash := rand.Text()
-
-	user := &userdto.User{
-		Login: "TEST-" + string(role) + "-" + rand.Text(),
-		Name:  "Test " + string(role),
-		Role:  role,
-	}
-	user.Password = user.Hash(password)
-	user.APIKeyHash = user.Hash(apiKeyHash)
-
-	err := pool.QueryRow(ctx, `
-		INSERT INTO users (login, name, password, role, api_key_hash)
-		VALUES ($1, $2, $3, $4, $5)
-		RETURNING id, created_at, updated_at
-	`,
-		user.Login,
-		user.Name,
-		user.Password,
-		user.Role,
-		user.APIKeyHash,
-	).Scan(&user.ID, &user.CreatedAt, &user.UpdatedAt)
-
-	if err != nil {
-		t.Fatalf("create test user %s: %v", role, err)
-	}
-
-	user.Password = password
-	user.APIKeyHash = apiKeyHash
-
-	return user
 }
