@@ -47,6 +47,10 @@ func (kit *Kit) Post(path string, body any, opts ...Option) (*http.Response, err
 	return kit.Do(http.MethodPost, path, append([]Option{Body(body)}, opts...)...)
 }
 
+func (kit *Kit) Delete(path string, body any, opts ...Option) (*http.Response, error) {
+	return kit.Do(http.MethodDelete, path, append([]Option{Body(body)}, opts...)...)
+}
+
 func (kit *Kit) Do(method string, path string, opts ...Option) (*http.Response, error) {
 	r := &request{
 		Method:      method,
