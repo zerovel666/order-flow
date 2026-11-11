@@ -41,12 +41,19 @@ func run() error {
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
 
-	// Открытие пула коннекшенов
+	// Открытие пула коннекшенов PGSQL
 	pool, err := db.OpenPool(ctx, cfg.DSN())
 	if err != nil {
 		return fmt.Errorf("open db pool: %w", err)
 	}
 	defer pool.Close()
+
+	// Открытие пула коннекшенов REDIS
+	redisClient, err := db.NewRedisClient(ctx, cfg)
+	if err != nil {
+		return fmt.Errorf("open redis: %w", err)
+	}
+	defer redisClient.Close()
 
 	// Запуск миграций
 	sqlDB := stdlib.OpenDBFromPool(pool)
@@ -57,9 +64,10 @@ func run() error {
 	}
 
 	application := app.App{
-		Ctx:       ctx,
-		Logger:    log.Default(),
-		TxManager: db.NewTxManager(pool),
+		Ctx:         ctx,
+		Logger:      log.Default(),
+		TxManager:   db.NewTxManager(pool),
+		RedisClient: redisClient,
 	}
 
 	// Подключение апишек и регистрация зависимостей

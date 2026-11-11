@@ -11,14 +11,19 @@ import (
 )
 
 type Config struct {
-	AppEnv     string `env:"APP_ENV" envDefault:"dev"`
-	Port       int    `env:"PORT" envDefault:"8000"`
-	DbHost     string `env:"DB_HOST,required"`
-	DbPort     int    `env:"DB_PORT" envDefault:"5432"`
-	DbUser     string `env:"DB_USER,required"`
-	DbPassword string `env:"DB_PASSWORD,required"`
-	DbName     string `env:"DB_NAME,required"`
-	TestAppURL string `env:"DB_NAME,required"`
+	AppEnv            string `env:"APP_ENV" envDefault:"dev"`
+	Port              int    `env:"PORT" envDefault:"8000"`
+	DbHost            string `env:"DB_HOST,required"`
+	DbPort            int    `env:"DB_PORT" envDefault:"5432"`
+	DbUser            string `env:"DB_USER,required"`
+	DbPassword        string `env:"DB_PASSWORD,required"`
+	DbName            string `env:"DB_NAME,required"`
+	TestAppURL        string `env:"DB_NAME,required"`
+	RedisPassword     string `env:"REDIS_PASSWORD,required"`
+	RedisUser         string `env:"REDIS_USER,required"`
+	RedisUserPassword string `env:"REDIS_USER_PASSWORD,required"`
+	RedisPort         string `env:"REDIS_PORT,required"`
+	RedisHost         string `env:"REDIS_HOST,required"`
 }
 
 func (c *Config) DSN() string {
@@ -113,6 +118,21 @@ func bind(key, value string, c *Config) error {
 
 	case "TEST_APP_URL":
 		c.TestAppURL = value
+
+	case "REDIS_PASSWORD":
+		c.RedisPassword = value
+
+	case "REDIS_USER":
+		c.RedisUser = value
+
+	case "REDIS_USER_PASSWORD":
+		c.RedisUserPassword = value
+
+	case "REDIS_PORT":
+		c.RedisPort = value
+
+	case "REDIS_HOST":
+		c.RedisHost = value
 	}
 
 	return nil

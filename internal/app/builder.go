@@ -13,12 +13,15 @@ import (
 	productService "order-flow/internal/modules/product/service"
 	userRepo "order-flow/internal/modules/user/repository"
 	userService "order-flow/internal/modules/user/service"
+
+	"github.com/redis/go-redis/v9"
 )
 
 type App struct {
-	Ctx       context.Context
-	Logger    *log.Logger
-	TxManager *db.TxManager
+	Ctx         context.Context
+	Logger      *log.Logger
+	TxManager   *db.TxManager
+	RedisClient *redis.Client
 
 	UserRepo    *userRepo.UserRepository
 	UserService *userService.UserService
