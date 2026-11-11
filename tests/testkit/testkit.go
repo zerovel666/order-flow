@@ -3,6 +3,7 @@ package testkit
 import (
 	"context"
 	"encoding/json"
+	"io"
 	"log"
 	"net/http"
 	"net/http/httptest"
@@ -86,12 +87,36 @@ func NewTestKit(t *testing.T) *Kit {
 	}
 }
 
-func (k *Kit) StandartAssert(t *testing.T, resp *http.Response, responseCode string) {
+func (k *Kit) StandartAssert(t *testing.T, resp *http.Response, responseCode string) response.Response {
+	t.Helper()
+	return k.assertResponse(t, resp, http.StatusOK, true, responseCode)
+}
+
+func (k *Kit) ErrorAssert(t *testing.T, resp *http.Response, status int, code string) response.Response {
+	t.Helper()
+	return k.assertResponse(t, resp, status, false, code)
+}
+
+func (k *Kit) assertResponse(t *testing.T, resp *http.Response, status int, success bool, code string) response.Response {
+	t.Helper()
 	defer resp.Body.Close()
 
 	var body response.Response
-	require.Equal(t, http.StatusOK, resp.StatusCode)
-	require.NoError(t, json.NewDecoder(resp.Body).Decode(&body))
-	require.Equal(t, true, body.Status)
-	require.Equal(t, responseCode, body.Code)
+	decoder := json.NewDecoder(resp.Body)
+	require.NoError(t, decoder.Decode(&body))
+	require.Equal(t, status, resp.StatusCode, "%+v", body)
+	require.Equal(t, success, body.Status, "%+v", body)
+	require.Equal(t, code, body.Code)
+	var extra any
+	require.ErrorIs(t, decoder.Decode(&extra), io.EOF, "response must contain exactly one JSON value")
+	return body
+}
+
+func DecodeData[T any](t *testing.T, body response.Response) T {
+	t.Helper()
+	data, err := json.Marshal(body.Data)
+	require.NoError(t, err)
+	var result T
+	require.NoError(t, json.Unmarshal(data, &result))
+	return result
 }

@@ -149,9 +149,9 @@ func (r *OrderRepository) GetOrderItems(ctx context.Context, order_uuid string) 
 	return orders, nil
 }
 
-func (r *OrderRepository) GetById(ctx context.Context, order_uuid string) *dto.Order {
+func (r *OrderRepository) GetById(ctx context.Context, order_uuid string) (*dto.Order, error) {
 	var order dto.Order
-	r.Executor(ctx).QueryRow(ctx, `
+	err := r.Executor(ctx).QueryRow(ctx, `
 		SELECT 
 			id,
 			user_id,
@@ -174,5 +174,8 @@ func (r *OrderRepository) GetById(ctx context.Context, order_uuid string) *dto.O
 		&order.UpdatedAt,
 	)
 
-	return &order
+	if err != nil {
+		return nil, err
+	}
+	return &order, nil
 }

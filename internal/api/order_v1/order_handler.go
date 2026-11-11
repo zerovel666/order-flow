@@ -64,6 +64,7 @@ func (h *OrderHandler) CreateOrder(w http.ResponseWriter, r *http.Request) {
 	dto, err := request.Parse[[]orderDTO.CreateOrderRequestDTO](r)
 	if err != nil {
 		response.BadRequest(w, err.Error())
+		return
 	}
 
 	resp := h.service.CreateOrder(r.Context(), r, dto)

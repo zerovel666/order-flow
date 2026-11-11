@@ -107,6 +107,18 @@ func (r *ProductRepository) CreateInventory(ctx context.Context, data dto.Invent
 	return data, err
 }
 
+func (r *ProductRepository) DecreaseInventory(ctx context.Context, productID, quantity int) (bool, error) {
+	result, err := r.Executor(ctx).Exec(ctx, `
+		UPDATE inventory
+		SET available_quantity = available_quantity - $2, updated_at = now()
+		WHERE product_id = $1 AND $2 > 0 AND available_quantity >= $2
+	`, productID, quantity)
+	if err != nil {
+		return false, err
+	}
+	return result.RowsAffected() == 1, nil
+}
+
 func (r *ProductRepository) UnActive(ctx context.Context, id int) error {
 	result, err := r.Executor(ctx).Exec(ctx, `
 		UPDATE products SET is_active = false, updated_at = now() WHERE id = $1

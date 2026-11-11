@@ -21,12 +21,12 @@ type OrderRepository interface {
 	GetListToFulfill(context.Context) ([]orderDTO.Order, error)
 	WithInTx(context.Context, func(context.Context) error) error
 	GetOrderItems(context.Context, string) ([]orderDTO.OrderItem, error)
-	GetById(context.Context, string) *orderDTO.Order
+	GetById(context.Context, string) (*orderDTO.Order, error)
 }
 
 type ProductRepository interface {
 	GetById(context.Context, int) (productDTO.ProductWithInventory, error)
-	Update(context.Context, productDTO.Product) error
+	DecreaseInventory(context.Context, int, int) (bool, error)
 }
 
 type OrderService struct {
@@ -78,7 +78,11 @@ func (s *OrderService) CreateOrder(ctx context.Context, r *http.Request, data []
 			if err != nil {
 				return err
 			}
-			if product.Inventory.AvailableQuantity < item.Quantity {
+			updated, err := s.productRepo.DecreaseInventory(ctx, product.ID, item.Quantity)
+			if err != nil {
+				return err
+			}
+			if !updated {
 				return ErrInsufficientStock
 			}
 			orderItem := orderDTO.OrderItem{
@@ -93,12 +97,12 @@ func (s *OrderService) CreateOrder(ctx context.Context, r *http.Request, data []
 				return err
 			}
 			orderItems = append(orderItems, orderItem)
-			order.TotalAmount = item.Quantity * product.Price
-			product.Inventory.AvailableQuantity -= item.Quantity
-			s.productRepo.Update(ctx, product.Product)
+			order.TotalAmount += item.Quantity * product.Price
 		}
 
-		s.orderRepo.UpdateOrder(ctx, order)
+		if err := s.orderRepo.UpdateOrder(ctx, order); err != nil {
+			return err
+		}
 		resultOrder.Order = order
 		resultOrder.Items = orderItems
 		return nil
@@ -131,7 +135,10 @@ func (s *OrderService) CreateOrder(ctx context.Context, r *http.Request, data []
 }
 
 func (s *OrderService) RejectionOrder(ctx context.Context, r *http.Request, order_uuid string) response.Response {
-	order := *s.orderRepo.GetById(ctx, order_uuid)
+	order, err := s.orderRepo.GetById(ctx, order_uuid)
+	if err != nil {
+		return response.PgErrResponse(type_error.PgErr(err), err)
+	}
 
 	u, _ := request.User(r)
 	if !(order.UserID == u.ID || u.Role == userDTO.AdminRole || u.Role == userDTO.SellerRole) {
@@ -148,8 +155,13 @@ func (s *OrderService) RejectionOrder(ctx context.Context, r *http.Request, orde
 
 	order.ID = order_uuid
 	order.Status = orderDTO.REJECTED
+	// This endpoint has no reason parameter; record the API cancellation explicitly.
+	if order.RejectionReason == nil {
+		reason := "Cancelled via API"
+		order.RejectionReason = &reason
+	}
 
-	if err := s.orderRepo.UpdateOrder(ctx, order); err != nil {
+	if err := s.orderRepo.UpdateOrder(ctx, *order); err != nil {
 		return response.PgErrResponse(type_error.PgErr(err), err)
 	}
 
@@ -180,8 +192,11 @@ func (s *OrderService) GetListToFulfill(ctx context.Context) response.Response {
 }
 
 func (s *OrderService) GetOrderItems(ctx context.Context, r *http.Request, order_uuid string) response.Response {
-	order := s.orderRepo.GetById(ctx, order_uuid)
-	if order == nil {
+	order, err := s.orderRepo.GetById(ctx, order_uuid)
+	if err != nil && type_error.PgErr(err) != type_error.NOT_FOUND {
+		return response.PgErrResponse(type_error.PgErr(err), err)
+	}
+	if err != nil {
 		return response.ErrorResponse(
 			"ORDER_ITEMS_NOT_EXISTS",
 			[]response.Message{
