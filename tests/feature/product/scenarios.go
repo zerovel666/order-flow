@@ -1,9 +1,9 @@
 package product
 
 import (
-	"encoding/json"
-	"net/http"
-	"order-flow/internal/config/response"
+	"crypto/rand"
+	mathRand "math/rand"
+	"order-flow/internal/modules/product/infrastructure/dto"
 	"order-flow/tests/testkit"
 	"testing"
 
@@ -12,30 +12,25 @@ import (
 
 func Run(t *testing.T, kit *testkit.Kit) {
 	t.Run("PRODUCT ALL SUCCESS", func(t *testing.T) { productAllSuccess(t, kit) })
+	t.Run("PRODUCT CREATE SUCCESS", func(t *testing.T) { productCreateSuccess(t, kit) })
 }
 
 func productAllSuccess(t *testing.T, kit *testkit.Kit) {
 	kit.Factory.CreateProduct(t, t.Context())
-	req, err := http.NewRequestWithContext(
-		t.Context(),
-		http.MethodGet,
-		kit.BaseURL+"/product",
-		nil,
-	)
-	if err != nil {
-		t.Fatal(err)
-	}
-
-	req.Header.Set("Authorization", "Bearer "+kit.ClientUser.APIKeyHash)
-	req.Header.Set("Accept", "application/json")
-
-	resp, err := kit.Client.Do(req)
+	resp, err := kit.Get("/product", testkit.As(kit.ClientUser))
 	require.NoError(t, err)
-	defer resp.Body.Close()
-	require.Equal(t, http.StatusOK, resp.StatusCode)
+	kit.StandartAssert(t, resp, "PRODUCTS_LIST")
+}
 
-	var body response.Response
-
-	require.NoError(t, json.NewDecoder(resp.Body).Decode(&body))
-	require.Equal(t, "PRODUCTS_LIST", body.Code)
+func productCreateSuccess(t *testing.T, kit *testkit.Kit) {
+	payload := dto.CreateProductRequestDTO{
+		Sku:               rand.Text(),
+		Name:              rand.Text(),
+		Price:             mathRand.Int(),
+		Currency:          dto.KZTCurrency,
+		AvailableQuantity: mathRand.Int(),
+	}
+	resp, err := kit.Post("/product", payload, testkit.As(kit.SellerUser))
+	require.NoError(t, err)
+	kit.StandartAssert(t, resp, "PRODUCT_CREATED")
 }

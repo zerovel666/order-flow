@@ -20,7 +20,7 @@ func PolicyMiddleware() func(http.Handler, ...dto.Role) http.Handler {
 			}
 
 			if !slices.Contains(allowed, u.Role) {
-				response.WriteJSON(w, 422, response.ErrorResponse(
+				response.WriteJSON(w, 403, response.ErrorResponse(
 					"PERMISSION_DENIED",
 					[]response.Message{
 						{Lang: "RU", Message: "Доступ запрещен"},
