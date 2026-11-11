@@ -32,7 +32,8 @@ func main() {
 func run() error {
 	fmt.Println("Order-flow service is starting")
 
-	if _, err := config.Load(); err != nil {
+	cfg, err := config.Load()
+	if err != nil {
 		return fmt.Errorf("load config: %w", err)
 	}
 
@@ -41,7 +42,7 @@ func run() error {
 	defer cancel()
 
 	// Открытие пула коннекшенов
-	pool, err := config.OpenPull(ctx)
+	pool, err := db.OpenPool(ctx, cfg.DSN())
 	if err != nil {
 		return fmt.Errorf("open db pool: %w", err)
 	}

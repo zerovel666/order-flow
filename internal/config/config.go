@@ -2,6 +2,8 @@ package config
 
 import (
 	"bufio"
+	"fmt"
+	"net/url"
 	"os"
 	"strconv"
 	"strings"
@@ -17,6 +19,17 @@ type Config struct {
 	DbPassword string `env:"DB_PASSWORD,required"`
 	DbName     string `env:"DB_NAME,required"`
 	TestAppURL string `env:"DB_NAME,required"`
+}
+
+func (c *Config) DSN() string {
+	u := url.URL{
+		Scheme:   "postgres",
+		User:     url.UserPassword(c.DbUser, c.DbPassword),
+		Host:     fmt.Sprintf("%s:%d", c.DbHost, c.DbPort),
+		Path:     c.DbName,
+		RawQuery: "sslmode=disable",
+	}
+	return u.String()
 }
 
 var (
