@@ -25,9 +25,9 @@ func NewOrderHandler(service OrderService) *OrderHandler {
 	return &OrderHandler{service: service}
 }
 
-func (h *OrderHandler) Register(mux *http.ServeMux, AuthMiddleware func(http.Handler) http.Handler, PolicyMiddleware func(http.Handler, ...userDTO.Role) http.Handler) {
+func (h *OrderHandler) Register(mux *http.ServeMux, AuthMiddleware, IdempotencyMiddleware func(http.Handler) http.Handler, PolicyMiddleware func(http.Handler, ...userDTO.Role) http.Handler) {
 	mux.Handle("GET /order/history", AuthMiddleware(http.HandlerFunc(h.GetHistory)))
-	mux.Handle("POST /order", AuthMiddleware(PolicyMiddleware(http.HandlerFunc(h.CreateOrder), userDTO.ClientRole)))
+	mux.Handle("POST /order", AuthMiddleware(PolicyMiddleware(IdempotencyMiddleware(http.HandlerFunc(h.CreateOrder)), userDTO.ClientRole)))
 	mux.Handle("DELETE /order/{order_uuid}/rejected", AuthMiddleware(http.HandlerFunc(h.RejectionOrder)))
 	mux.Handle("GET /order/pending", AuthMiddleware(PolicyMiddleware(http.HandlerFunc(h.GetListToFulfill), userDTO.SellerRole)))
 	mux.Handle("GET /order/{order_uuid}/detail", AuthMiddleware(http.HandlerFunc(h.GetOrderItems)))
@@ -49,15 +49,17 @@ func (h *OrderHandler) GetHistory(w http.ResponseWriter, r *http.Request) {
 
 // CreateOrder godoc
 // @Summary Создание заказа
-// @Description Создаёт заказ со статусом PENDING и его позиции. Доступно CLIENT и ADMIN. Цена позиции берётся из товара. Ошибки сервиса возвращаются с HTTP 200 и status=false.
+// @Description Создаёт заказ со статусом PENDING и его позиции. Доступно CLIENT и ADMIN. Цена позиции берётся из товара. Ошибки сервиса возвращаются с HTTP 200 и status=false. Требуется заголовок Idempotency-Key: повторный запрос с тем же ключом не создаёт новый заказ.
 // @Tags Order
 // @Accept json
 // @Produce json
 // @Security BearerAuth
+// @Param Idempotency-Key header string true "Ключ идемпотентности (UUID)" format(uuid)
 // @Param request body []dto.CreateOrderRequestDTO true "Позиции заказа: ID товара и количество"
 // @Success 200 {object} response.Response{data=dto.OrderWithItems} "Заказ с позициями; при ошибке status=false"
-// @Failure 400 {object} response.Response "Некорректное тело запроса"
+// @Failure 400 {object} response.Response "Некорректное тело запроса или отсутствует Idempotency-Key"
 // @Failure 401 {object} response.Response "Необходима авторизация"
+// @Failure 409 {object} response.Response "Запрос с этим ключом уже обрабатывается"
 // @Failure 422 {object} response.Response "Недостаточно прав"
 // @Router /order [post]
 func (h *OrderHandler) CreateOrder(w http.ResponseWriter, r *http.Request) {
@@ -69,6 +71,7 @@ func (h *OrderHandler) CreateOrder(w http.ResponseWriter, r *http.Request) {
 
 	resp := h.service.CreateOrder(r.Context(), r, dto)
 	response.WriteJSON(w, 200, resp)
+
 }
 
 // RejectionOrder godoc

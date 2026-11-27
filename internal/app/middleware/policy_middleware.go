@@ -15,7 +15,7 @@ func PolicyMiddleware() func(http.Handler, ...dto.Role) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			u, err := request.User(r)
 			if err != nil {
-				writeErr(w)
+				response.UnAuthResponse(w)
 				return
 			}
 

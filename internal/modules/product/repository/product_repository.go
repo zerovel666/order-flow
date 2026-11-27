@@ -71,7 +71,7 @@ func (r *ProductRepository) GetAll(ctx context.Context) ([]dto.ProductWithInvent
 		SELECT p.id, p.sku, p.name, p.price, p.currency, p.is_active, p.created_at, p.updated_at, i.product_id, i.available_quantity, i.updated_at
 		FROM products p
 		JOIN inventory i ON i.product_id = p.id
-		WHERE is_active = true
+		WHERE is_active = true AND i.available_quantity > 0
 		ORDER BY p.id
 	`)
 	if err != nil {

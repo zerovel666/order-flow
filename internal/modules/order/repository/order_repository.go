@@ -53,7 +53,7 @@ func (r *OrderRepository) CreateOrderItem(ctx context.Context, item dto.OrderIte
 		RETURNING order_id
 	`, item.OrderId, item.ProductId, item.Quantity, item.UnitPrice).Scan(&item.OrderId)
 	if err != nil {
-		return dto.OrderItem{}, err
+		return item, err
 	}
 
 	return item, nil

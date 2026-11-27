@@ -225,10 +225,17 @@ paths:
     post:
       consumes:
       - application/json
-      description: Создаёт заказ со статусом PENDING и его позиции. Доступно CLIENT
+      description: 'Создаёт заказ со статусом PENDING и его позиции. Доступно CLIENT
         и ADMIN. Цена позиции берётся из товара. Ошибки сервиса возвращаются с HTTP
-        200 и status=false.
+        200 и status=false. Требуется заголовок Idempotency-Key: повторный запрос
+        с тем же ключом не создаёт новый заказ.'
       parameters:
+      - description: Ключ идемпотентности (UUID)
+        format: uuid
+        in: header
+        name: Idempotency-Key
+        required: true
+        type: string
       - description: 'Позиции заказа: ID товара и количество'
         in: body
         name: request
@@ -250,11 +257,15 @@ paths:
                   $ref: '#/definitions/dto.OrderWithItems'
               type: object
         "400":
-          description: Некорректное тело запроса
+          description: Некорректное тело запроса или отсутствует Idempotency-Key
           schema:
             $ref: '#/definitions/response.Response'
         "401":
           description: Необходима авторизация
+          schema:
+            $ref: '#/definitions/response.Response'
+        "409":
+          description: Запрос с этим ключом уже обрабатывается
           schema:
             $ref: '#/definitions/response.Response'
         "422":

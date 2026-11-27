@@ -76,13 +76,12 @@ CREATE TABLE idempotency_records (
     user_id bigint NOT NULL REFERENCES users (id),
     idempotency_key text NOT NULL CHECK (length(btrim(idempotency_key)) BETWEEN 1 AND 255),
     request_fingerprint text NOT NULL CHECK (btrim(request_fingerprint) <> ''),
-    order_id uuid NOT NULL,
     created_at timestamptz NOT NULL DEFAULT now(),
     PRIMARY KEY (user_id, idempotency_key),
-    FOREIGN KEY (user_id, order_id) REFERENCES orders (user_id, id)
+    FOREIGN KEY (user_id) REFERENCES users (id)
 );
 
-CREATE INDEX idempotency_records_order_idx ON idempotency_records (user_id, order_id);
+CREATE INDEX idempotency_records_idx ON idempotency_records (user_id);
 
 CREATE TABLE outbox_events (
     event_id uuid PRIMARY KEY DEFAULT gen_random_uuid(),

@@ -44,3 +44,32 @@ func WriteJSON(w http.ResponseWriter, httpStatus int, resp Response) {
 		http.Error(w, "internal server error", http.StatusInternalServerError)
 	}
 }
+
+func UndefiendError(w http.ResponseWriter, msg string) {
+	messages := []Message{
+		{Lang: "RU", Message: "Неизвестная ошибка"},
+		{Lang: "EN", Message: "Undefiend error"},
+	}
+	WriteJSON(w, 400, Response{
+		Code:     "UNDEFIEND_ERROR",
+		Messages: messages,
+		Data:     nil,
+		Errors:   msg,
+	})
+}
+
+func UnAuthResponse(w http.ResponseWriter) {
+	WriteJSON(
+		w,
+		401,
+		ErrorResponse(
+			"UNAUTHORIZATION",
+			[]Message{
+				{Lang: "RU", Message: "Неавторизованный пользователь"},
+				{Lang: "EN", Message: "Unauthorization user"},
+			},
+			nil,
+			nil,
+		),
+	)
+}

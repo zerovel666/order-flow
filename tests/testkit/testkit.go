@@ -33,7 +33,7 @@ type Kit struct {
 	ctx        context.Context
 }
 
-const defaultDSN string = "postgres://postgres:postgres@localhost:5434/order-flow-test?sslmode=disable"
+const defaultDSN string = "postgres://postgres:postgres@localhost:5433/order-flow?sslmode=disable"
 
 func NewTestKit(t *testing.T) *Kit {
 	t.Helper()

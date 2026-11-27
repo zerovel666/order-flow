@@ -34,6 +34,8 @@ type App struct {
 	OrderRepo    *orderRepo.OrderRepository
 	OrderService *orderService.OrderService
 	OrderHandler *order_v1.OrderHandler
+
+	IdempotencyRecordRepo *orderRepo.IdempotencyRecordRepository
 }
 
 func (a *App) CompositeRoot() {
@@ -67,13 +69,16 @@ func (a *App) buildProductHandle() *App {
 }
 
 func (a *App) buildOrderHandle() *App {
+	idempotencyRecordRepo := orderRepo.NewIdempotencyRecordRepository(a.TxManager)
+
 	orderRepo := orderRepo.NewOrderRepository(a.TxManager)
-	orderService := orderService.NewOrderService(orderRepo, a.ProductRepo)
+	orderService := orderService.NewOrderService(orderRepo, a.ProductRepo, idempotencyRecordRepo)
 	orderHandler := order_v1.NewOrderHandler(orderService)
 
 	a.OrderRepo = orderRepo
 	a.OrderService = orderService
 	a.OrderHandler = orderHandler
+	a.IdempotencyRecordRepo = idempotencyRecordRepo
 
 	return a
 }

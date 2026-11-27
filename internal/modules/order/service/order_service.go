@@ -2,6 +2,9 @@ package service
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
 	"errors"
 	"net/http"
 	"order-flow/internal/config/request"
@@ -29,13 +32,18 @@ type ProductRepository interface {
 	DecreaseInventory(context.Context, int, int) (bool, error)
 }
 
-type OrderService struct {
-	orderRepo   OrderRepository
-	productRepo ProductRepository
+type IdempotencyRecordRepository interface {
+	Update(context.Context, orderDTO.IdempotencyRecord) error
 }
 
-func NewOrderService(orderRepo OrderRepository, productRepo ProductRepository) *OrderService {
-	return &OrderService{orderRepo: orderRepo, productRepo: productRepo}
+type OrderService struct {
+	orderRepo       OrderRepository
+	productRepo     ProductRepository
+	idempotencyRepo IdempotencyRecordRepository
+}
+
+func NewOrderService(orderRepo OrderRepository, productRepo ProductRepository, idempotencyRepo IdempotencyRecordRepository) *OrderService {
+	return &OrderService{orderRepo: orderRepo, productRepo: productRepo, idempotencyRepo: idempotencyRepo}
 }
 
 func (s *OrderService) GetHistory(ctx context.Context, r *http.Request) response.Response {
@@ -60,7 +68,23 @@ func (s *OrderService) CreateOrder(ctx context.Context, r *http.Request, data []
 
 	var resultOrder orderDTO.OrderWithItems
 	var ErrInsufficientStock = errors.New("недостаточно товара")
-	err := s.orderRepo.WithInTx(ctx, func(ctx context.Context) error {
+	payload, err := json.Marshal(data)
+	if err != nil {
+		return response.ErrorResponse(
+			"UNDEFIEND_ERROR",
+			[]response.Message{
+				{Lang: "RU", Message: "Неизвестная ошибка"},
+				{Lang: "EN", Message: "Undefiend error"},
+			},
+			nil,
+			err,
+		)
+	}
+	sum := sha256.Sum256(payload)
+	fingerprint := hex.EncodeToString(sum[:])
+	key := r.Header.Get("Idempotency-key")
+
+	err = s.orderRepo.WithInTx(ctx, func(ctx context.Context) error {
 		order := orderDTO.Order{
 			UserID:      user.ID,
 			Status:      orderDTO.PENDING,
@@ -105,6 +129,32 @@ func (s *OrderService) CreateOrder(ctx context.Context, r *http.Request, data []
 		}
 		resultOrder.Order = order
 		resultOrder.Items = orderItems
+		resp := response.SuccessAPIResponse(
+			"ORDER_CREATED",
+			[]response.Message{
+				{Lang: "RU", Message: "Заказ успешно создан"},
+				{Lang: "RU", Message: "Order is successfully created"},
+			},
+			resultOrder,
+		)
+
+		respRow, err := json.Marshal(resp)
+		if err != nil {
+			return err
+		}
+
+		recordDTO := orderDTO.IdempotencyRecord{
+			IdempotencyKey:     key,
+			RequestFingerprint: fingerprint,
+			UserID:             user.ID,
+			ResponseBody:       respRow,
+			Status:             orderDTO.COMPLETED,
+		}
+		err = s.idempotencyRepo.Update(ctx, recordDTO)
+		if err != nil {
+			return err
+		}
+
 		return nil
 	})
 

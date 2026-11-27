@@ -42,7 +42,7 @@ const docTemplate = `{
                         "BearerAuth": []
                     }
                 ],
-                "description": "Создаёт заказ со статусом PENDING и его позиции. Доступно CLIENT и ADMIN. Цена позиции берётся из товара. Ошибки сервиса возвращаются с HTTP 200 и status=false.",
+                "description": "Создаёт заказ со статусом PENDING и его позиции. Доступно CLIENT и ADMIN. Цена позиции берётся из товара. Ошибки сервиса возвращаются с HTTP 200 и status=false. Требуется заголовок Idempotency-Key: повторный запрос с тем же ключом не создаёт новый заказ.",
                 "consumes": [
                     "application/json"
                 ],
@@ -54,6 +54,14 @@ const docTemplate = `{
                 ],
                 "summary": "Создание заказа",
                 "parameters": [
+                    {
+                        "type": "string",
+                        "format": "uuid",
+                        "description": "Ключ идемпотентности (UUID)",
+                        "name": "Idempotency-Key",
+                        "in": "header",
+                        "required": true
+                    },
                     {
                         "description": "Позиции заказа: ID товара и количество",
                         "name": "request",
@@ -87,13 +95,19 @@ const docTemplate = `{
                         }
                     },
                     "400": {
-                        "description": "Некорректное тело запроса",
+                        "description": "Некорректное тело запроса или отсутствует Idempotency-Key",
                         "schema": {
                             "$ref": "#/definitions/response.Response"
                         }
                     },
                     "401": {
                         "description": "Необходима авторизация",
+                        "schema": {
+                            "$ref": "#/definitions/response.Response"
+                        }
+                    },
+                    "409": {
+                        "description": "Запрос с этим ключом уже обрабатывается",
                         "schema": {
                             "$ref": "#/definitions/response.Response"
                         }

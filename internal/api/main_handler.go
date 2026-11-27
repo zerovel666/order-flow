@@ -24,9 +24,10 @@ func NewRouter(a *app.App) http.Handler {
 	a.CompositeRoot()
 	AuthMiddleware := middleware.AuthMiddleware(a.UserRepo)
 	PolicyMiddleware := middleware.PolicyMiddleware()
+	IdempotencyMiddleware := middleware.IdempotencyMiddleware(a.RedisClient, a.IdempotencyRecordRepo)
 	a.UserHandler.Register(mux, AuthMiddleware)
 	a.ProductHandler.Register(mux, AuthMiddleware, PolicyMiddleware)
-	a.OrderHandler.Register(mux, AuthMiddleware, PolicyMiddleware)
+	a.OrderHandler.Register(mux, AuthMiddleware, IdempotencyMiddleware, PolicyMiddleware)
 
 	mux.HandleFunc("GET /health-check", HealthCheck)
 

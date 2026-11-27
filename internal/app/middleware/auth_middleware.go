@@ -16,7 +16,7 @@ func AuthMiddleware(repo *repository.UserRepository) func(http.Handler) http.Han
 			header := r.Header.Get("Authorization")
 			token, _ := strings.CutPrefix(header, "Bearer ")
 			if token == "" {
-				writeErr(w)
+				response.UnAuthResponse(w)
 				return
 			}
 
@@ -24,13 +24,13 @@ func AuthMiddleware(repo *repository.UserRepository) func(http.Handler) http.Han
 			u.APIKeyHash = u.Hash(token)
 			exists, err := repo.CheckToken(r.Context(), u.APIKeyHash)
 			if err != nil || !exists {
-				writeErr(w)
+				response.UnAuthResponse(w)
 				return
 			}
 
 			u, err = repo.GetInfoByToken(r.Context(), u)
 			if err != nil {
-				writeErr(w)
+				response.UnAuthResponse(w)
 				return
 			}
 
@@ -38,20 +38,4 @@ func AuthMiddleware(repo *repository.UserRepository) func(http.Handler) http.Han
 			next.ServeHTTP(w, r.WithContext(ctx))
 		})
 	}
-}
-
-func writeErr(w http.ResponseWriter) {
-	response.WriteJSON(
-		w,
-		401,
-		response.ErrorResponse(
-			"UNAUTHORIZATION",
-			[]response.Message{
-				{Lang: "RU", Message: "Неавторизованный пользователь"},
-				{Lang: "EN", Message: "Unauthorization user"},
-			},
-			nil,
-			nil,
-		),
-	)
 }
